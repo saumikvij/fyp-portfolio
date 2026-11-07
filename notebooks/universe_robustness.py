@@ -12,7 +12,7 @@ from the 417 S&P 500 members with full history. Also compares 1/N on the origina
 1/N on all 417 pool stocks, and SPY.
 
 Writes ``report/tables/r2_universes.csv`` (one row per universe) and
-``report/tables/r2_summary.csv``.
+``report/tables/r2_summary.csv`` and ``r2_rank.csv``.
 """
 
 from __future__ import annotations
@@ -86,6 +86,24 @@ def run_universe(stocks: list[str], wide: dict, cfg: dict, dates) -> dict:
     return row
 
 
+def rank_among_random(table: pd.DataFrame, out: Path) -> pd.DataFrame:
+    """For the original 51 and the 2015-liquidity universe: each strategy's return and Sharpe
+    next to the random median and the number of random universes (of N_RANDOM) above it.
+    Writes ``r2_rank.csv``."""
+    rnd = table[table.index.str.startswith("Random")]
+    rows = []
+    for u in ("Original 51", "2015 liquidity"):
+        for s in ("S1", "S5", "S6", "Prior"):
+            for m in ("return", "sharpe"):
+                c = f"{s}_{m}"
+                rows.append({"universe": u, "strategy": s, "metric": m, "value": table.loc[u, c],
+                             "random_median": rnd[c].median(),
+                             "random_above": int((rnd[c] > table.loc[u, c]).sum())})
+    rank = pd.DataFrame(rows)
+    rank.to_csv(out / "r2_rank.csv", index=False)
+    return rank
+
+
 def main() -> None:
     cfg = load_config()
     wide = load_wide()
@@ -117,6 +135,7 @@ def main() -> None:
     summary.loc["share_S6_trades_less_than_S5", "median"] = float((rnd["S6_minus_S5_turnover"] < 0).mean())
     summary.loc["share_S6_beats_prior", "median"] = float((rnd["S6_minus_prior_sharpe"] > 0).mean())
     summary.to_csv(out / "r2_summary.csv")
+    rank = rank_among_random(table, out)
 
     # Level comparison: how much the hand-picked 51 flatter returns.
     uni = wide["universe"]
@@ -139,6 +158,7 @@ def main() -> None:
             "S6_minus_prior_sharpe"]
     print("\n" + table[cols].round(3).to_string())
     print("\nRandom universes (20):\n" + summary.round(3).to_string())
+    print("\nRank among the random universes:\n" + rank.round(3).to_string(index=False))
     print("\nLevels:\n" + levels.round(3).to_string())
 
 
