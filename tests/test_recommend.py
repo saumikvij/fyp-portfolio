@@ -11,8 +11,9 @@ import pytest
 from src.backtest import (black_litterman_strategy, history_at, markowitz_strategy,
                           rebalance_dates, run_backtest, strategy_constraints)
 from src.data import load_config, load_processed
-from src.recommend import (UserRequest, check_constraints, forecasts_up_to, recommend,
-                           resolve_as_of, sector_bounds, validate_request, whole_shares)
+from src.recommend import (VIEW_MODELS, UserRequest, check_constraints, forecasts_up_to,
+                           recommend, resolve_as_of, sector_bounds, tool_design,
+                           validate_request, whole_shares)
 from tests.pit import perturb_after
 
 CFG = load_config()
@@ -100,7 +101,8 @@ def test_check_constraints():
 
 HAVE_DATA = (Path(CFG["data"]["processed_dir"]) / "close.parquet").exists()
 needs_data = pytest.mark.skipif(not HAVE_DATA, reason="run `python -m src.data` first")
-P3 = Path(CFG["phase3"]["forecast_dir"]) / "forecasts_elastic_net.parquet"
+FC_DIR = Path(CFG["phase3"]["forecast_dir"])
+VOL = FC_DIR / "vol_forecasts_elastic_net.parquet"
 
 
 @pytest.fixture(scope="module")
@@ -138,35 +140,63 @@ def test_worked_example_satisfies_every_constraint(data, fc_latest):
     assert rec.summary["cash"] == pytest.approx(EXAMPLE.amount - h["value"].sum())
 
 
+def backtest_strategy(cfg, fc, ev, vol, gamma):
+    """The backtested strategy the tool's design corresponds to."""
+    d = tool_design(cfg)
+    return black_litterman_strategy(fc, ev, list(cfg["universe"]), cfg, gamma, d["omega"],
+                                    cfg["black_litterman"]["tau"], vol_forecasts=vol)
+
+
+def phase3_inputs(cfg):
+    """Saved walk-forward forecasts for the tool's design: views averaged over its view
+    models, and the risk model's volatility forecasts (None for the headline)."""
+    d = tool_design(cfg)
+    names = {v: k for k, v in VIEW_MODELS.items()}
+    paths = [FC_DIR / f"forecasts_{names[m]}.parquet" for m in d["models"]]
+    if not all(p.exists() for p in paths) or (d["risk_model"] and not VOL.exists()):
+        pytest.skip("run notebooks.phase3_forecasting and notebooks.final_design first")
+    fc = sum(pd.read_parquet(p) for p in paths) / len(paths)
+    return fc, (pd.read_parquet(VOL) if d["risk_model"] else None)
+
+
+HEADLINE = copy.deepcopy(CFG)
+HEADLINE["recommend"]["model"] = "headline"
+
+
 @pytest.mark.data
 @needs_data
+@pytest.mark.parametrize("cfg", [CFG, HEADLINE], ids=["final_design", "headline"])
 @pytest.mark.parametrize("as_of", ["2019-03-29", "2022-06-30", None])
-def test_tool_target_equals_backtest_weights(data, as_of):
+def test_tool_target_equals_backtest_weights(data, as_of, cfg):
     """The tool runs exactly the evaluated strategy: its target weights at t equal the
-    weights the S6 headline backtest holds from t (same forecasts, Σ, prior, Ω,
-    constraints and dust cleaning)."""
-    if not P3.exists():
-        pytest.skip("run notebooks.phase3_forecasting first")
+    weights the backtest of its design holds from t (final design D6 by default, or the
+    Phase 4 headline S6): same forecasts, Σ, prior, Ω, constraints and dust cleaning."""
     t = resolve_as_of(data, as_of)
-    stocks = list(CFG["universe"])
-    rec = recommend(EXAMPLE, CFG, data, as_of=t)
-    fc = pd.read_parquet(P3)
+    stocks = list(cfg["universe"])
+    rec = recommend(EXAMPLE, cfg, data, as_of=t)
+    fc, vol = phase3_inputs(cfg)
     if t not in fc.index:
-        fc, _ = forecasts_up_to(data, CFG, t)
-    gamma = CFG["risk_tolerance"]["medium"]
-    strat = black_litterman_strategy(fc, None, stocks, CFG, gamma, "A",
-                                     CFG["black_litterman"]["tau"])
+        fc, _, vol = forecasts_up_to(data, cfg, t)
+    strat = backtest_strategy(cfg, fc, None, vol, cfg["risk_tolerance"]["medium"])
     me = data["returns_monthly"].index
     if t == me[-1]:      # no next month to hold over: compare the strategy's own weights
         w = strat(history_at(data, t)).reindex(stocks).fillna(0.0)
         w = w.where(w.abs() >= TOL, 0.0)
         bt = w / w.sum()
     else:
-        bt = run_backtest("S6", strat, data, pd.DatetimeIndex([t]), TOL).weights.loc[t]
+        bt = run_backtest("tool", strat, data, pd.DatetimeIndex([t]), TOL).weights.loc[t]
     np.testing.assert_allclose(rec.target.reindex(stocks).values, bt.reindex(stocks).values,
                                atol=1e-9)
-    assert strategy_constraints(history_at(data, t), CFG).sector_bounds == \
-        sector_bounds(data["sectors"]["sector"], CFG)
+    assert strategy_constraints(history_at(data, t), cfg).sector_bounds == \
+        sector_bounds(data["sectors"]["sector"], cfg)
+
+
+def test_default_tool_is_the_final_design():
+    """Advisor approval (30 Nov): the tool runs D6, EN + LightGBM averaged with ML Σ."""
+    assert tool_design(CFG) == {"models": ["Elastic net", "LightGBM"], "omega": "A",
+                                "risk_model": True}
+    assert tool_design(HEADLINE) == {"models": ["Elastic net"], "omega": "A",
+                                     "risk_model": False}
 
 
 @pytest.mark.data
@@ -217,12 +247,13 @@ def test_recommendation_is_reproducible(data):
 @pytest.mark.data
 @needs_data
 def test_forecasts_match_phase3(data, fc_latest):
-    """The tool's model run reproduces the Phase 3 forecasts on every shared date."""
-    f, _ = fc_latest
-    if not P3.exists():
-        pytest.skip("run notebooks.phase3_forecasting first")
-    p3 = pd.read_parquet(P3)
+    """The tool's model run reproduces the saved walk-forward forecasts on every shared
+    date: the averaged EN + LightGBM views and the risk model's volatility forecasts."""
+    f, ev, vol = fc_latest
+    p3, p3_vol = phase3_inputs(CFG)
     pd.testing.assert_frame_equal(f.loc[p3.index, p3.columns], p3, check_freq=False)
+    pd.testing.assert_frame_equal(vol.loc[p3_vol.index, p3_vol.columns], p3_vol, check_freq=False)
+    assert ev is None
 
 
 @pytest.mark.data

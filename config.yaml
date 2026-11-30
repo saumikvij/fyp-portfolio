@@ -120,6 +120,7 @@ final_design:                  # D6 (23 Oct 2026): chosen after the experiment b
 
 recommend:                     # Phase 5 tool (plan Section 2.6)
   as_of: null                  # null = last month-end in the data
+  model: final_design          # final_design (D6, approved by the advisor 30 Nov) or headline (Phase 4 S6)
   # Worked examples for the report (reproducible: same data + config -> same output).
   # The user gives only an amount and a risk tolerance (A4); A is the walkthrough example.
   examples:

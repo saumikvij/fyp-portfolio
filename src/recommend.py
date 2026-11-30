@@ -2,17 +2,21 @@
 
 A user gives an investment amount and a risk tolerance (low / medium / high); the
 sector rule is chosen by us, not the user (A4: no sector above 25%, set in config).
-The tool returns a simulated portfolio of whole shares, using the headline
-Black–Litterman model fixed in Phase 4 (D4.1), with exactly the constraints of the
+The tool returns a simulated portfolio of whole shares, using the model chosen in
+config ``recommend.model``: ``final_design`` (D6, approved by the advisor; default) or
+``headline`` (the Phase 4 S6 model, D4.1), with exactly the constraints of the
 backtested strategy (``src.backtest.strategy_constraints``):
 
-1. Forecasts: the headline ML model is run with the same chronological walk-forward
-   procedure as Phase 3, up to and including the recommendation date t.
+1. Forecasts: the view models (final design: elastic net and LightGBM, averaged;
+   headline: the elastic net) are run with the same chronological walk-forward
+   procedure as Phase 3, up to and including the recommendation date t. For the final
+   design, the ML risk model also forecasts each stock's next-month volatility and
+   Σ = D·R·D (``src.risk_model``); for the headline, Σ is the sample covariance.
 2. μ_BL at t: market prior Π = δΣw_mkt combined with the forecasts (T6), with Ω from
    past forecast errors (Ω-A).
 3. Target weights: max μ_BLᵀw − (γ/2)wᵀΣw subject to 1ᵀw = 1, 0 ≤ wᵢ ≤ w_max and every
    sector ≤ sector_max, with γ set by the risk tolerance (10 / 5 / 2). These are the
-   backtest's S6 weights at t (tested).
+   backtested strategy's weights at t (tested).
 4. Whole shares: weights × amount ÷ the close price at t, rounded down; leftover cash
    then buys single shares where the target is most under-filled, never breaking a cap.
 
@@ -27,6 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -37,6 +42,7 @@ from src.data import load_config, load_processed
 from src.features import add_targets, build_feature_panel, rank_normalize
 from src.models import ElasticNetModel, LightGBMModel, MLPModel, walk_forward
 from src.optimization import mean_variance, rule_sector_bounds
+from src.risk_model import load_high_low, vol_forecasts, vol_panel
 
 
 @dataclass
@@ -113,10 +119,31 @@ def resolve_as_of(data: dict, as_of: str | pd.Timestamp | None) -> pd.Timestamp:
     return eligible[-1]
 
 
-def _headline_model(cfg: dict):
+VIEW_MODELS = {"elastic_net": "Elastic net", "lightgbm": "LightGBM", "mlp": "MLP"}
+
+
+def tool_design(cfg: dict) -> dict:
+    """The model the tool runs (config ``recommend.model``).
+
+    Returns
+    -------
+    dict with ``models`` (view model names, averaged if more than one), ``omega``
+    ("A", "B" or "B-cal") and ``risk_model`` (True: Σ = D·R·D from ML volatility forecasts).
+    """
+    kind = cfg["recommend"]["model"]
+    if kind == "final_design":
+        fd = cfg["final_design"]
+        return {"models": [VIEW_MODELS[m] for m in fd["view_models"]], "omega": fd["omega"],
+                "risk_model": bool(fd["risk_model"])}
+    if kind == "headline":
+        head = cfg["black_litterman"]["headline"]
+        return {"models": [head["model"]], "omega": head["omega"], "risk_model": False}
+    raise ValueError(f"Unknown recommend.model {kind!r}")
+
+
+def _view_model(name: str, cfg: dict):
     ml, seed = cfg["ml"], cfg["seed"]
     every = ml["retrain_every_months"]
-    name = cfg["black_litterman"]["headline"]["model"]
     if name == "Elastic net":
         en = ml["elastic_net"]
         return ElasticNetModel(en["alphas"], en["l1_ratios"], en["max_iter"], seed,
@@ -132,13 +159,13 @@ def _headline_model(cfg: dict):
         return MLPModel(m["hidden_layers"], m["alphas"], m["learning_rate_init"],
                         m["batch_size"], m["max_epochs"], m["patience"], seed,
                         retrain_every=every)
-    raise ValueError(f"Unknown headline model {name!r}")
+    raise ValueError(f"Unknown view model {name!r}")
 
 
 def forecasts_up_to(data: dict, cfg: dict, t: pd.Timestamp):
-    """Headline-model forecasts at every month-end from the first out-of-sample decision
+    """The tool's forecasts at every month-end from the first out-of-sample decision
     date to t, by the Phase 3 walk-forward (same retrain dates, so earlier forecasts
-    equal the Phase 3 ones).
+    equal the Phase 3 ones and the final design's volatility forecasts).
 
     Parameters
     ----------
@@ -148,10 +175,13 @@ def forecasts_up_to(data: dict, cfg: dict, t: pd.Timestamp):
 
     Returns
     -------
-    (forecasts, ensemble_var); ensemble_var is None unless the headline Ω is Ω-B.
+    (forecasts, ensemble_var, vol): return forecasts (averaged over the view models);
+    ensemble_var, None unless Ω is Ω-B with one view model; vol, the ML log-volatility
+    forecasts if the design uses the risk model, else None.
 
     Theorem: none (plan 4.3).
     """
+    design = tool_design(cfg)
     ml = cfg["ml"]
     stocks = list(cfg["universe"])
     cut = {k: (v.loc[:t] if k not in ("sectors", "shares_outstanding") else v)
@@ -163,11 +193,19 @@ def forecasts_up_to(data: dict, cfg: dict, t: pd.Timestamp):
     me = cut["returns_monthly"].index
     first = me[me < pd.Timestamp(cfg["backtest"]["oos_start"])][-1]
     dates = me[(me >= first) & (me <= t)]
-    copies = 0 if cfg["black_litterman"]["headline"]["omega"] == "A" \
-        else ml["ensemble"]["n_copies"]
-    res = walk_forward(_headline_model(cfg), panel, dates, ml["val_months"],
-                       ml["min_train_months"], n_copies=copies, seed=cfg["seed"])
-    return res.forecasts, res.ensemble_var
+    copies = 0 if design["omega"] == "A" else ml["ensemble"]["n_copies"]
+    runs = [walk_forward(_view_model(name, cfg), panel, dates, ml["val_months"],
+                         ml["min_train_months"], n_copies=copies, seed=cfg["seed"])
+            for name in design["models"]]
+    fc = sum(r.forecasts for r in runs) / len(runs)
+    ev = runs[0].ensemble_var if len(runs) == 1 else None
+    vol = None
+    if design["risk_model"]:
+        high, low = load_high_low(Path(cfg["data"]["raw_dir"]) / "prices_raw.parquet",
+                                  cut["prices"].index, stocks)
+        vol = vol_forecasts(cut, stocks, dates, cfg,
+                            panel=vol_panel(cut, stocks, cfg["data"]["benchmark"], high, low))
+    return fc, ev, vol
 
 
 def whole_shares(target: pd.Series, prices: pd.Series, amount: float, w_max: float,
@@ -314,15 +352,15 @@ def recommend(req: UserRequest, cfg: dict, data: dict | None = None,
     sectors = data["sectors"]["sector"]
     validate_request(req, sectors, cfg)
     t = resolve_as_of(data, as_of if as_of is not None else cfg["recommend"]["as_of"])
-    bl, head = cfg["black_litterman"], cfg["black_litterman"]["headline"]
+    bl, design = cfg["black_litterman"], tool_design(cfg)
     gamma = cfg["risk_tolerance"][req.risk]
     w_max = cfg["backtest"]["w_max"]
     bounds = sector_bounds(sectors, cfg)
 
-    fc, ev = forecasts if forecasts is not None else forecasts_up_to(data, cfg, t)
+    fc, ev, vol = forecasts if forecasts is not None else forecasts_up_to(data, cfg, t)
     hist: History = history_at(data, t)
-    inp = bl_inputs(hist, fc, ev, stocks, cfg, head["omega"], bl["tau"])
-    cons = strategy_constraints(hist, cfg)          # identical to the backtest's S6
+    inp = bl_inputs(hist, fc, ev, stocks, cfg, design["omega"], bl["tau"], vol_forecasts=vol)
+    cons = strategy_constraints(hist, cfg)          # identical to the backtested strategy's
     res = mean_variance(inp["mu_bl"], inp["Sigma"], gamma, cons, cfg["optimization"]["solver"])
     tol = cfg["optimization"]["weight_tol"]
     target = res.weights.where(res.weights.abs() >= tol, 0.0)

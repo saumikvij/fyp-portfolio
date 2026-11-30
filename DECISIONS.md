@@ -411,8 +411,8 @@ The experiments of 17–23 Oct ran on the git branch `experiment/model-search` (
 - **Paired tests (Holm):** final vs BL prior −0.07 (p 0.83), final vs S6 headline +0.02 (p 0.83). No difference is significant.
 - **Reading:** the final design improves on the pre-registered headline and ends close to BL without views, but does not beat it; its clear ML contribution is the more accurate risk forecast, not higher returns. The turnover roughly doubles with the ML Σ (volatility forecasts change every month).
 
-### D6.4 Not changed (yet)
-- The Phase 5 tool still runs the Phase 4 headline; switching it to the final design is a separate decision (the tool should run whichever strategy the report presents as the model).
+### D6.4 The tool (updated 30 Nov 2026)
+- Until 30 Nov the Phase 5 tool ran the Phase 4 headline; switching it was left to the advisor (the tool should run whichever strategy the report presents as the model). Approved 30 Nov: see D7.
 
 ## A4 implemented (24 Oct 2026): sector rule in the tool and the backtest, and one complete example
 
@@ -490,3 +490,17 @@ The plan lists survivorship bias as a known limitation to test if time allows (S
 1. **Stock selection, qualified** (R2.3): only the equal-weight return level is not flattered. The optimized strategies' Sharpe ratios on the original 51 beat 19 of 20 random universes; an ex-ante 2015-liquidity pick is just as high, which points to large liquid stocks rather than hindsight. Relative conclusions hold in all universes; levels do not generalize. New table `report/tables/r2_rank.csv` (`rank_among_random` in `notebooks/universe_robustness.py`, computed from the saved results, no rerun).
 2. **Volatility model, with numbers** (D6.3): MSE −7% vs HAR and −22% vs trailing volatility, Diebold–Mariano p < 0.02 in both periods, portfolio risk overstated by ~3% instead of ~17%; and stated plainly that the portfolio does not improve (Sharpe 0.91 vs 0.96, p 0.26; turnover doubles).
 3. **Checks vs proofs** (`report/proofs/proof_outlines.md`, Status table): for each of T1–T7, whether the statement is fixed, the outline written, the numerical check passing, and the proof written. All checks pass; no proof is written yet.
+
+## D7 Volatility model approved; the tool runs the final design (30 Nov 2026)
+
+The advisor approved the volatility model (D6), so the recommendation tool now runs the final design.
+
+### D7.1 What changed
+- `config.yaml`: `recommend.model: final_design` (`headline` keeps the Phase 4 S6 available).
+- `src/recommend.py`: `tool_design(cfg)` reads the design; `forecasts_up_to` runs every view model with the Phase 3 walk-forward up to t and averages them, and, for the final design, the risk model's volatility forecasts on data up to t; it now returns (forecasts, ensemble_var, vol). `recommend` passes `vol_forecasts` to `bl_inputs`, so Σ = D·R·D.
+- Tests: `test_tool_target_equals_backtest_weights` runs for both designs at three dates (difference 0 to 1e-9); `test_forecasts_match_phase3` also checks the volatility forecasts; the no-look-ahead test now covers the volatility forecasts too.
+- Rerun: `phase5_walkthrough` (text now describes D·R·D and the averaged views; PDF rebuilt), `phase5_examples`, `phase5_simulation`.
+
+### D7.2 Results (as of 31 Aug 2026; `report/tables/phase5_*.csv`)
+- Walkthrough ($10,000, medium): 49 stocks in the target, none at the 10% cap, no sector at 25% (largest IT 21.9%); pull ‖μ_BL − Π‖ / ‖Q − Π‖ = 26%; 35 stocks held, $471.86 cash; expected volatility 9.2% a year (headline: 10.2%).
+- Following the tool every month from Dec 2015, $10,000 grows to $35.5k / $40.9k / $66.0k for low / medium / high risk (headline: $34.7k / $39.8k / $62.0k; SPY $44.6k). This is the same evaluation as D6.3, so the same caveat applies: D6 was chosen after seeing results.
