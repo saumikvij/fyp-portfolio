@@ -1,0 +1,582 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{booktabs}
+
+\newtheorem{theorem}{Theorem}
+\renewcommand{\thetheorem}{T\arabic{theorem}}
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{proposition}{Proposition}[theorem]
+\newtheorem{lemma}{Lemma}[theorem]
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\lmin}{\lambda_{\min}(\Sigma)}
+\newcommand{\lmax}{\lambda_{\max}(\Sigma)}
+\newcommand{\wmax}{w_{\max}}
+\newcommand{\smax}{s_{\max}}
+
+\title{Proofs of the Supporting Results T1--T7}
+\author{Saumik Vij \quad (Supervisor: Prof.\ Shingyu Leung)}
+\date{MATH4999 Final Year Project}
+
+\begin{document}
+\maketitle
+
+\section*{Setting and conventions}
+
+There are $n=51$ stocks in $K=11$ sectors. A portfolio is a weight vector $w\in\R^n$.
+All quantities are \emph{monthly}: $\mu\in\R^n$ is the vector of expected \emph{excess}
+returns over the Treasury bill; $\Sigma\in\R^{n\times n}$ is the covariance matrix (the daily
+sample covariance of the last 252 trading days times 21), assumed symmetric positive definite,
+$\Sigma\succ0$; $\Omega$ is a monthly variance. Annualization is used only for reporting.
+$\lmin$ and $\lmax$ denote the extreme eigenvalues of $\Sigma$, $\kappa(\Sigma)=\lmax/\lmin$
+its condition number, and $\|\cdot\|$ the Euclidean norm.
+
+The sector matrix $S\in\{0,1\}^{K\times n}$ has $S_{ki}=1$ if and only if stock $i$ belongs to
+sector $k$. Every stock belongs to exactly one sector $k(i)$, so for $\rho\in\R^K$,
+$(S^{\top}\rho)_i=\rho_{k(i)}$. With risk aversion $\gamma>0$ ($\gamma=10,5,2$ for low, medium,
+high risk), stock cap $\wmax=0.10$ and sector cap $\smax=0.25$, the project solves
+\begin{equation}\tag{P}\label{P}
+\max_{w\in C}\ f(w)=\mu^{\top}w-\tfrac{\gamma}{2}\,w^{\top}\Sigma w,
+\qquad
+C=\{w:\ \one^{\top}w=1,\ 0\le w_i\le \wmax,\ Sw\le \smax\one\}.
+\end{equation}
+Only upper sector bounds are imposed; lower bounds would duplicate $w\ge0$.
+Equivalently, \eqref{P} minimizes $g(w)=\tfrac{\gamma}{2}w^{\top}\Sigma w-\mu^{\top}w=-f(w)$ over $C$,
+with $\nabla g(w)=\gamma\Sigma w-\mu$.
+
+A fact used repeatedly: for $a,b\in\R^n$ and $\theta\in[0,1]$,
+\begin{equation}\label{eq:quad}
+(\theta a+(1-\theta)b)^{\top}\Sigma(\theta a+(1-\theta)b)
+=\theta\,a^{\top}\Sigma a+(1-\theta)\,b^{\top}\Sigma b-\theta(1-\theta)(a-b)^{\top}\Sigma(a-b),
+\end{equation}
+which follows by expanding both sides.
+
+%==========================================================================
+\section{Existence and uniqueness}
+
+\begin{theorem}\label{thm:T1}
+If $\Sigma\succ0$, $\gamma>0$ and $C\neq\emptyset$, problem \eqref{P} has exactly one optimal portfolio.
+For the project's universe $C\ne\emptyset$.
+\end{theorem}
+
+\begin{proof}
+\emph{$C$ is non-empty.} The equal-weight portfolio $w_i=1/51\approx0.0196$ satisfies
+$\one^{\top}w=1$ and $0\le w_i\le 0.10$; the largest sector has 6 stocks, so every sector
+weight is at most $6/51\approx0.118\le0.25$.
+
+\emph{$C$ is compact and convex.} It is the intersection of one hyperplane and finitely many
+closed half-spaces, hence closed and convex; it lies in the box $[0,\wmax]^n$, hence bounded.
+
+\emph{Existence.} $f$ is continuous, so by the Weierstrass theorem it attains its maximum on the
+non-empty compact set $C$.
+
+\emph{Uniqueness.} By \eqref{eq:quad}, for $a,b\in\R^n$ and $\theta\in(0,1)$,
+\[
+f(\theta a+(1-\theta)b)=\theta f(a)+(1-\theta)f(b)+\tfrac{\gamma}{2}\theta(1-\theta)(a-b)^{\top}\Sigma(a-b).
+\]
+Suppose $a\neq b$ are both optimal with value $f^*$. Since $\Sigma\succ0$ and $\gamma>0$, the last
+term is strictly positive, so $\bar w=\tfrac12(a+b)$ satisfies $f(\bar w)>f^*$; and $\bar w\in C$
+because $C$ is convex. This contradicts the optimality of $f^*$.
+\end{proof}
+
+\begin{remark}
+Uniqueness needs $\Sigma\succ0$, not merely $\Sigma\succeq0$; the project checks numerically that
+the estimated $\Sigma$ is positive definite at all 128 rebalance dates.
+\end{remark}
+
+%==========================================================================
+\section{The efficient frontier}
+
+Here only the budget and a target return are imposed. Let
+\[
+A=\one^{\top}\Sigma^{-1}\one,\quad B=\one^{\top}\Sigma^{-1}\mu,\quad C_0=\mu^{\top}\Sigma^{-1}\mu,\quad D=AC_0-B^2 .
+\]
+
+\begin{theorem}\label{thm:T2}
+Assume $\mu$ is not a multiple of $\one$. Then $D>0$, and for every $m\in\R$ the problem
+$\min\{w^{\top}\Sigma w:\ \one^{\top}w=1,\ \mu^{\top}w=m\}$ has the unique solution
+\[
+w^*(m)=\Sigma^{-1}(\lambda\one+\eta\mu),\qquad \lambda=\frac{C_0-Bm}{D},\quad \eta=\frac{Am-B}{D},
+\]
+with variance
+\[
+\sigma^2(m)=\frac{Am^2-2Bm+C_0}{D}=\frac{A}{D}\Big(m-\frac BA\Big)^2+\frac1A .
+\]
+The frontier is a parabola in the $(\sigma^2,m)$ plane with vertex at the global minimum-variance
+portfolio $w_{\mathrm{GMV}}=\Sigma^{-1}\one/A$, which has mean $B/A$ and variance $1/A$.
+\end{theorem}
+
+\begin{proof}
+\emph{$D>0$.} $\langle x,y\rangle=x^{\top}\Sigma^{-1}y$ is an inner product because
+$\Sigma^{-1}\succ0$. By the Cauchy--Schwarz inequality, $B^2=\langle\one,\mu\rangle^2\le
+\langle\one,\one\rangle\langle\mu,\mu\rangle=AC_0$, with equality if and only if $\mu$ and $\one$
+are linearly dependent, which is excluded.
+
+\emph{Candidate.} With $L(w,\lambda,\eta)=\tfrac12w^{\top}\Sigma w-\lambda(\one^{\top}w-1)-\eta(\mu^{\top}w-m)$,
+the condition $\nabla_wL=0$ reads $\Sigma w=\lambda\one+\eta\mu$, so $w=\Sigma^{-1}(\lambda\one+\eta\mu)$.
+Substituting into the two constraints gives
+\[
+A\lambda+B\eta=1,\qquad B\lambda+C_0\eta=m,
+\]
+a $2\times2$ system with determinant $D>0$, whose solution is the stated $\lambda,\eta$
+(check: $A\lambda+B\eta=(AC_0-ABm+ABm-B^2)/D=1$ and $B\lambda+C_0\eta=(BC_0-B^2m+AC_0m-BC_0)/D=m$).
+
+\emph{Global optimality and uniqueness.} Let $v$ be any feasible point and $d=v-w^*$, so
+$\one^{\top}d=\mu^{\top}d=0$. Then $d^{\top}\Sigma w^*=d^{\top}(\lambda\one+\eta\mu)=0$, hence
+\[
+v^{\top}\Sigma v=w^{*\top}\Sigma w^*+2d^{\top}\Sigma w^*+d^{\top}\Sigma d=w^{*\top}\Sigma w^*+d^{\top}\Sigma d\ \ge\ w^{*\top}\Sigma w^*,
+\]
+with equality only if $d=0$ since $\Sigma\succ0$.
+
+\emph{Variance.} $\sigma^2(m)=w^{*\top}\Sigma w^*=w^{*\top}(\lambda\one+\eta\mu)=\lambda+\eta m
+=(C_0-Bm+Am^2-Bm)/D$. Completing the square, $\tfrac AD(m-\tfrac BA)^2+\tfrac1A
+=\tfrac{Am^2-2Bm}{D}+\tfrac{B^2+D}{AD}=\tfrac{Am^2-2Bm+C_0}{D}$. The minimum over $m$ is at
+$m=B/A$, where $\eta=0$ and $\lambda=(C_0-B^2/A)/D=1/A$, so $w^*=\Sigma^{-1}\one/A$ with variance $1/A$.
+\end{proof}
+
+\begin{corollary}[Two-fund separation]\label{cor:21}
+$w^*(m)=g+m\,h$ with $g=(C_0\Sigma^{-1}\one-B\Sigma^{-1}\mu)/D$ and $h=(A\Sigma^{-1}\mu-B\Sigma^{-1}\one)/D$.
+Consequently, for any two distinct targets $m_1\ne m_2$, every frontier portfolio is an affine
+combination of $w^*(m_1)$ and $w^*(m_2)$: $w^*(m)=\alpha w^*(m_1)+(1-\alpha)w^*(m_2)$ with
+$\alpha=(m-m_2)/(m_1-m_2)$.
+\end{corollary}
+
+\begin{proof}
+$\lambda$ and $\eta$ are affine in $m$; substituting them into $w^*(m)=\Sigma^{-1}(\lambda\one+\eta\mu)$
+and collecting the terms without and with $m$ gives $g$ and $h$. Then
+$\alpha w^*(m_1)+(1-\alpha)w^*(m_2)=g+(\alpha m_1+(1-\alpha)m_2)h=g+mh$, because
+$\alpha m_1+(1-\alpha)m_2=m_2+\alpha(m_1-m_2)=m$.
+\end{proof}
+
+%==========================================================================
+\section{The tangency (maximum-Sharpe) portfolio}
+
+\begin{theorem}\label{thm:T3}
+Let $\mu\ne0$ be the vector of expected \emph{excess} returns and, for $w$ with $\one^{\top}w=1$,
+let $\mathrm{SR}(w)=\mu^{\top}w/\sqrt{w^{\top}\Sigma w}$. If $\one^{\top}\Sigma^{-1}\mu>0$, the unique
+maximizer of $\mathrm{SR}$ over the budget set is
+\[
+w_T=\frac{\Sigma^{-1}\mu}{\one^{\top}\Sigma^{-1}\mu},\qquad \mathrm{SR}(w_T)=\sqrt{\mu^{\top}\Sigma^{-1}\mu}.
+\]
+If $\one^{\top}\Sigma^{-1}\mu\le0$, no budget-feasible portfolio maximizes the Sharpe ratio.
+\end{theorem}
+
+\begin{remark}
+There is no $r_f$ term, because $\mu$ is already in excess of the risk-free rate. (With total
+returns $\tilde\mu$, replace $\mu$ by $\tilde\mu-r_f\one$; this is the form used in the code.)
+This corrects the formula in the mid-term report.
+\end{remark}
+
+\begin{proof}
+\emph{Upper bound.} Write $\mu^{\top}w=(\Sigma^{-1/2}\mu)^{\top}(\Sigma^{1/2}w)$. By Cauchy--Schwarz,
+\[
+\mu^{\top}w\le\|\Sigma^{-1/2}\mu\|\,\|\Sigma^{1/2}w\|=\sqrt{\mu^{\top}\Sigma^{-1}\mu}\,\sqrt{w^{\top}\Sigma w},
+\]
+so $\mathrm{SR}(w)\le\sqrt{\mu^{\top}\Sigma^{-1}\mu}$ for every $w\ne0$. Equality holds if and only if
+$\Sigma^{1/2}w=c\,\Sigma^{-1/2}\mu$ for some $c>0$ (Cauchy--Schwarz with a non-negative inner
+product), that is, $w=c\,\Sigma^{-1}\mu$, $c>0$.
+
+\emph{Case $\one^{\top}\Sigma^{-1}\mu>0$.} The budget $\one^{\top}w=1$ forces $c=1/(\one^{\top}\Sigma^{-1}\mu)>0$,
+so $w_T$ is budget-feasible, attains the bound, and is the only portfolio that does.
+
+\emph{Case $\one^{\top}\Sigma^{-1}\mu\le0$.} $\mathrm{SR}$ is invariant under positive scaling, so
+maximizing it over the budget set is the same as maximizing it over the open half-space
+$H=\{w:\one^{\top}w>0\}$. A maximizer in the open set $H$ would be a critical point:
+\[
+\nabla\mathrm{SR}(w)=\frac{\mu}{\sigma}-\frac{(\mu^{\top}w)\,\Sigma w}{\sigma^3}=0,\quad \sigma=\sqrt{w^{\top}\Sigma w},
+\]
+which forces $\mu^{\top}w\ne0$ (otherwise $\mu=0$) and then $\Sigma w=(\sigma^2/\mu^{\top}w)\,\mu$, i.e.\ $w=c\,\Sigma^{-1}\mu$ for some $c\neq0$.
+For $c>0$ this $w$ is not in $H$ (since $\one^{\top}\Sigma^{-1}\mu\le0$); for $c<0$, $w$ minimizes $\mathrm{SR}$
+by the equality case of Cauchy--Schwarz applied to $-w$. So no point of $H$ is a maximizer.
+In total-return terms this case is $r_f\ge B/A$, the mean of the minimum-variance portfolio.
+\end{proof}
+
+%==========================================================================
+\section{Optimality (KKT) conditions with stock and sector caps}
+
+\begin{theorem}\label{thm:T4}
+A feasible $w^*\in C$ solves \eqref{P} if and only if there exist $\nu\in\R$,
+$\lambda,\eta\in\R^n_{+}$ and $\rho\in\R^K_{+}$ such that
+\begin{align}
+&\mu_i-\gamma(\Sigma w^*)_i=\nu-\lambda_i+\eta_i+\rho_{k(i)}\quad(i=1,\dots,n)
+&&\text{(stationarity)}\label{eq:stat}\\
+&\lambda_iw_i^*=0,\quad \eta_i(w_i^*-\wmax)=0,\quad
+\rho_k\Big(\textstyle\sum_{j:k(j)=k}w_j^*-\smax\Big)=0
+&&\text{(complementary slackness).}\label{eq:cs}
+\end{align}
+\end{theorem}
+
+In vector form \eqref{eq:stat} is $\nabla g(w^*)+\nu\one-\lambda+\eta+S^{\top}\rho=0$, the
+stationarity condition of the Lagrangian
+\[
+\mathcal L(w,\nu,\lambda,\eta,\rho)=g(w)+\nu(\one^{\top}w-1)-\lambda^{\top}w+\eta^{\top}(w-\wmax\one)+\rho^{\top}(Sw-\smax\one).
+\]
+The sector multipliers $\rho_{k(i)}$ are an essential part of the condition (this corrects the mid-term report).
+
+\begin{proof}
+\emph{Sufficiency.} Let $(\nu,\lambda,\eta,\rho)$ satisfy \eqref{eq:stat}--\eqref{eq:cs} with
+$\lambda,\eta,\rho\ge0$, and let $v\in C$. Because $g$ is convex and differentiable,
+\[
+g(v)\ \ge\ g(w^*)+\nabla g(w^*)^{\top}(v-w^*).
+\]
+By \eqref{eq:stat}, $\nabla g(w^*)=-\nu\one+\lambda-\eta-S^{\top}\rho$, so
+\[
+\nabla g(w^*)^{\top}(v-w^*)
+=\underbrace{-\nu\,\one^{\top}(v-w^*)}_{(a)}
++\underbrace{\lambda^{\top}(v-w^*)}_{(b)}
++\underbrace{\eta^{\top}(w^*-v)}_{(c)}
++\underbrace{\rho^{\top}(Sw^*-Sv)}_{(d)} .
+\]
+(a) $=0$ since both portfolios satisfy the budget.
+(b) By \eqref{eq:cs}, $\lambda^{\top}w^*=0$, so (b) $=\lambda^{\top}v\ge0$ as $\lambda,v\ge0$.
+(c) By \eqref{eq:cs}, $\eta_iw_i^*=\eta_i\wmax$, so (c) $=\eta^{\top}(\wmax\one-v)\ge0$ as $\eta\ge0$ and $v\le\wmax\one$.
+(d) By \eqref{eq:cs}, $\rho^{\top}Sw^*=\smax\rho^{\top}\one$, so (d) $=\rho^{\top}(\smax\one-Sv)\ge0$ as $\rho\ge0$ and $Sv\le\smax\one$.
+Hence $g(v)\ge g(w^*)$ for every $v\in C$: $w^*$ is optimal.
+
+\emph{Necessity.} Let $w^*$ be optimal and define the active sets
+$I_0=\{i:w_i^*=0\}$, $I_1=\{i:w_i^*=\wmax\}$, $J=\{k:(Sw^*)_k=\smax\}$. Let $d$ satisfy
+\begin{equation}\label{eq:dirs}
+\one^{\top}d=0,\qquad d_i\ge0\ (i\in I_0),\qquad -d_i\ge0\ (i\in I_1),\qquad -(Sd)_k\ge0\ (k\in J).
+\end{equation}
+The inactive constraints hold strictly at $w^*$, so $w^*+td\in C$ for all small $t>0$, and
+optimality gives $g(w^*+td)\ge g(w^*)$; dividing by $t$ and letting $t\downarrow0$,
+$\nabla g(w^*)^{\top}d\ge0$ for every $d$ satisfying \eqref{eq:dirs}. By Farkas' lemma (in the form:
+$c^{\top}d\ge0$ for all $d$ with $Ed=0$, $Gd\ge0$ if and only if $c=E^{\top}z+G^{\top}y$ for some $z$ and some $y\ge0$),
+applied with $E=\one^{\top}$ and the rows of $G$ being $e_i^{\top}$ ($i\in I_0$), $-e_i^{\top}$ ($i\in I_1$)
+and $-S_{k\cdot}$ ($k\in J$), there are $z\in\R$ and non-negative $\lambda_i$ ($i\in I_0$), $\eta_i$ ($i\in I_1$),
+$\rho_k$ ($k\in J$) with
+\[
+\nabla g(w^*)=z\one+\sum_{i\in I_0}\lambda_ie_i-\sum_{i\in I_1}\eta_ie_i-\sum_{k\in J}\rho_kS_{k\cdot}^{\top}.
+\]
+Set $\nu=-z$ and all other multipliers to zero. Then \eqref{eq:stat} holds, the multipliers are
+non-negative, and \eqref{eq:cs} holds because a multiplier is non-zero only on an active constraint.
+\end{proof}
+
+\begin{remark}[Constraint qualification]
+The necessity part needs no further assumption because every constraint is affine. Slater's
+condition also holds: the equal-weight portfolio satisfies every inequality strictly
+($0<1/51<0.10$ and sector weights $\le6/51<0.25$). For a convex problem, Slater's condition gives
+strong duality, so the multipliers are also optimal dual variables (Boyd and Vandenberghe, \S5.5.3).
+\end{remark}
+
+\begin{corollary}[What the multipliers mean]\label{cor:41}
+Let $m_i=\mu_i-\gamma(\Sigma w^*)_i$ be the marginal utility of stock $i$ at the optimum. Then:
+\begin{enumerate}[label=(\roman*),nosep]
+\item if $0<w_i^*<\wmax$, then $m_i=\nu+\rho_{k(i)}$: all stocks held strictly inside their bounds
+in the same sector have the same marginal utility, which is higher in a sector whose cap binds;
+\item if $w_i^*=0$, then $m_i=\nu+\rho_{k(i)}-\lambda_i\le\nu+\rho_{k(i)}$;
+\item if $w_i^*=\wmax$, then $m_i=\nu+\rho_{k(i)}+\eta_i\ge\nu+\rho_{k(i)}$;
+\item in particular, $m_i<\nu+\rho_{k(i)}$ implies $w_i^*=0$: a stock whose marginal utility is below
+its sector's level gets exactly zero weight;
+\item $\rho_k>0$ only if sector $k$ is at its cap; $\rho_k$ is the shadow price of that cap, the rate
+at which the optimal utility would increase if the cap $\smax$ of sector $k$ were relaxed (when the
+multipliers are unique; Boyd and Vandenberghe, \S5.6).
+\end{enumerate}
+\end{corollary}
+
+\begin{proof}
+(i)--(iii) follow from \eqref{eq:stat}, since \eqref{eq:cs} forces $\lambda_i=0$ when $w_i^*>0$ and
+$\eta_i=0$ when $w_i^*<\wmax$. (iv) If $w_i^*>0$, then by (i) or (iii) $m_i\ge\nu+\rho_{k(i)}$; so
+$m_i<\nu+\rho_{k(i)}$ is only possible when $w_i^*=0$. The first part of (v) is \eqref{eq:cs}; the
+shadow-price interpretation is the standard sensitivity result for convex problems with strong
+duality, cited above.
+\end{proof}
+
+\begin{remark}
+The multipliers need not be unique (for example, when constraints are degenerate), but the optimal
+portfolio is unique by Theorem~\ref{thm:T1}.
+\end{remark}
+
+%==========================================================================
+\section{Sensitivity of the optimal weights to errors in $\mu$}
+
+\begin{theorem}\label{thm:T5}
+\begin{enumerate}[label=(\alph*)]
+\item Let $C'$ be any non-empty closed convex set (in particular the feasible set $C$ of \eqref{P},
+or the budget set alone) and let $w^*(\mu)$ maximize $\mu^{\top}w-\frac\gamma2w^{\top}\Sigma w$ over
+$C'$. Then for all $\mu_1,\mu_2$,
+\[
+\|w^*(\mu_1)-w^*(\mu_2)\|\ \le\ \frac{\|\mu_1-\mu_2\|}{\gamma\,\lmin}.
+\]
+The bound holds even when the set of active constraints changes between $\mu_1$ and $\mu_2$.
+\item Without constraints, $w^*=\Sigma^{-1}\mu/\gamma$ and, for $\mu\ne0$,
+\[
+\frac{\|\Delta w^*\|}{\|w^*\|}\ \le\ \kappa(\Sigma)\,\frac{\|\Delta\mu\|}{\|\mu\|},
+\]
+and this bound is attained, so it cannot be improved.
+\end{enumerate}
+\end{theorem}
+
+\begin{lemma}[First-order optimality on a convex set]\label{lem:vi}
+Let $h$ be concave and differentiable and $C'$ convex. Then $w^*\in C'$ maximizes $h$ over $C'$ if and
+only if $\nabla h(w^*)^{\top}(v-w^*)\le0$ for all $v\in C'$.
+\end{lemma}
+
+\begin{proof}
+If the inequality holds, concavity gives $h(v)\le h(w^*)+\nabla h(w^*)^{\top}(v-w^*)\le h(w^*)$.
+Conversely, if $\nabla h(w^*)^{\top}(v-w^*)>0$ for some $v\in C'$, then
+$h(w^*+t(v-w^*))=h(w^*)+t\nabla h(w^*)^{\top}(v-w^*)+o(t)>h(w^*)$ for small $t>0$, and
+$w^*+t(v-w^*)\in C'$ by convexity, so $w^*$ is not optimal.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:T5}]
+(a) Both maximizers exist and are unique by the argument of Theorem~\ref{thm:T1} (the objective is
+strictly concave and coercive on the closed set $C'$). Write $w_1=w^*(\mu_1)$, $w_2=w^*(\mu_2)$; the
+gradient is $\mu-\gamma\Sigma w$. Lemma~\ref{lem:vi} at $w_1$ with $v=w_2$, and at $w_2$ with $v=w_1$, gives
+\[
+(\mu_1-\gamma\Sigma w_1)^{\top}(w_2-w_1)\le0,\qquad (\mu_2-\gamma\Sigma w_2)^{\top}(w_1-w_2)\le0 .
+\]
+Adding the two inequalities and rearranging,
+\[
+\gamma\,(w_1-w_2)^{\top}\Sigma(w_1-w_2)\ \le\ (\mu_1-\mu_2)^{\top}(w_1-w_2).
+\]
+The left side is at least $\gamma\lmin\|w_1-w_2\|^2$ (Rayleigh quotient), and the right side is at
+most $\|\mu_1-\mu_2\|\,\|w_1-w_2\|$ (Cauchy--Schwarz). If $w_1\ne w_2$, dividing by $\|w_1-w_2\|$
+gives the claim; if $w_1=w_2$ it is trivial. Nothing in the argument refers to which constraints
+are active.
+
+(b) Without constraints the first-order condition is $\mu-\gamma\Sigma w=0$, so $w^*=\Sigma^{-1}\mu/\gamma$
+and $\Delta w^*=\Sigma^{-1}\Delta\mu/\gamma$. Hence $\|\Delta w^*\|\le\|\Sigma^{-1}\|\,\|\Delta\mu\|/\gamma$.
+From $\mu=\gamma\Sigma w^*$, $\|\mu\|\le\gamma\|\Sigma\|\,\|w^*\|$, i.e.\ $\|w^*\|\ge\|\mu\|/(\gamma\|\Sigma\|)$.
+Dividing,
+\[
+\frac{\|\Delta w^*\|}{\|w^*\|}\le\|\Sigma\|\,\|\Sigma^{-1}\|\,\frac{\|\Delta\mu\|}{\|\mu\|}=\kappa(\Sigma)\frac{\|\Delta\mu\|}{\|\mu\|},
+\]
+because for symmetric $\Sigma\succ0$ the spectral norms are $\|\Sigma\|=\lmax$ and $\|\Sigma^{-1}\|=1/\lmin$.
+\emph{Tightness:} let $u_{\max},u_{\min}$ be unit eigenvectors for $\lmax,\lmin$, and take
+$\mu=u_{\max}$, $\Delta\mu=\varepsilon u_{\min}$. Then $w^*=u_{\max}/(\gamma\lmax)$ and
+$\Delta w^*=\varepsilon u_{\min}/(\gamma\lmin)$, so
+\[
+\frac{\|\Delta w^*\|}{\|w^*\|}=\varepsilon\,\frac{\lmax}{\lmin}=\kappa(\Sigma)\frac{\|\Delta\mu\|}{\|\mu\|}.
+\]
+The same example shows that the bound in (a) is attained:
+$\|\Delta w^*\|=\|\Delta\mu\|/(\gamma\lmin)$.
+\end{proof}
+
+\begin{remark}[Evidence on the real data]
+Over the 128 rebalance dates, $\kappa(\Sigma)$ has median 371 and maximum 1{,}540. Errors in $\mu$
+can therefore be amplified hundreds of times in relative terms, which explains why mean--variance
+on raw forecasts trades heavily: in the project's experiment, nudging every forecast by 0.25\% a
+month changes 54\% of the Markowitz portfolio (median over 22 dates $\times$ 20 nudges), against 10\%
+when the same forecasts pass through Black--Litterman.
+\end{remark}
+
+%==========================================================================
+\section{The Black--Litterman posterior}
+
+\begin{theorem}\label{thm:T6}
+Let the prior be $\mu\sim N(\Pi,\tau\Sigma)$ with $\Pi=\delta\Sigma w_{\mathrm{mkt}}$, $\tau>0$, and let the
+views be $Q=P\mu+\varepsilon$ with $\varepsilon\sim N(0,\Omega)$ independent of $\mu$, $\Omega\succ0$,
+$P\in\R^{k\times n}$. Put $T=\tau\Sigma$,
+\[
+M=T^{-1}+P^{\top}\Omega^{-1}P,\qquad b=T^{-1}\Pi+P^{\top}\Omega^{-1}Q .
+\]
+Then $M\succ0$, the posterior is $\mu\mid Q\sim N(M^{-1}b,\,M^{-1})$, and the posterior mean
+\[
+\mu_{BL}=\big[(\tau\Sigma)^{-1}+P^{\top}\Omega^{-1}P\big]^{-1}\big[(\tau\Sigma)^{-1}\Pi+P^{\top}\Omega^{-1}Q\big]
+\]
+is also the generalized least-squares estimator obtained by treating $\Pi$ and $Q$ as two noisy
+observations of $\mu$. Moreover,
+\begin{equation}\label{eq:update}
+\mu_{BL}=\Pi+TP^{\top}(PTP^{\top}+\Omega)^{-1}(Q-P\Pi).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+\emph{$M\succ0$.} $T^{-1}\succ0$ and $P^{\top}\Omega^{-1}P\succeq0$, so their sum is positive definite.
+
+\emph{Derivation 1 (Bayes).} By Bayes' rule the posterior density is proportional to the prior
+density times the likelihood of $Q$:
+\[
+p(\mu\mid Q)\ \propto\ \exp\Big(-\tfrac12\big[(\mu-\Pi)^{\top}T^{-1}(\mu-\Pi)+(Q-P\mu)^{\top}\Omega^{-1}(Q-P\mu)\big]\Big).
+\]
+Expanding, the bracket equals $\mu^{\top}M\mu-2\mu^{\top}b+c$, where $c$ does not depend on $\mu$.
+Completing the square,
+\[
+\mu^{\top}M\mu-2\mu^{\top}b=(\mu-M^{-1}b)^{\top}M(\mu-M^{-1}b)-b^{\top}M^{-1}b,
+\]
+so $p(\mu\mid Q)\propto\exp(-\frac12(\mu-M^{-1}b)^{\top}M(\mu-M^{-1}b))$, the density of
+$N(M^{-1}b,M^{-1})$ up to a constant. Hence the posterior mean is $M^{-1}b=\mu_{BL}$.
+
+\emph{Derivation 2 (generalized least squares).} Stack the two sources of information:
+\[
+y=\begin{pmatrix}\Pi\\ Q\end{pmatrix}=X\mu+e,\qquad X=\begin{pmatrix}I\\ P\end{pmatrix},\qquad
+e\sim N\Big(0,\ V\Big),\ V=\begin{pmatrix}T&0\\0&\Omega\end{pmatrix}.
+\]
+The GLS (Aitken) estimator minimizes $(y-X\mu)^{\top}V^{-1}(y-X\mu)$, whose gradient vanishes at
+$\hat\mu=(X^{\top}V^{-1}X)^{-1}X^{\top}V^{-1}y$. Since $V^{-1}=\mathrm{diag}(T^{-1},\Omega^{-1})$,
+\[
+X^{\top}V^{-1}X=T^{-1}+P^{\top}\Omega^{-1}P=M,\qquad X^{\top}V^{-1}y=T^{-1}\Pi+P^{\top}\Omega^{-1}Q=b,
+\]
+so $\hat\mu=M^{-1}b=\mu_{BL}$: the two derivations agree.
+
+\emph{Update form.} Write $b=M\Pi-P^{\top}\Omega^{-1}P\Pi+P^{\top}\Omega^{-1}Q=M\Pi+P^{\top}\Omega^{-1}(Q-P\Pi)$, so
+$\mu_{BL}=\Pi+M^{-1}P^{\top}\Omega^{-1}(Q-P\Pi)$. The matrix $PTP^{\top}+\Omega$ is positive definite,
+hence invertible, and
+\[
+P^{\top}\Omega^{-1}(PTP^{\top}+\Omega)=P^{\top}\Omega^{-1}PTP^{\top}+P^{\top}=(P^{\top}\Omega^{-1}P+T^{-1})TP^{\top}=MTP^{\top}.
+\]
+Multiplying on the left by $M^{-1}$ and on the right by $(PTP^{\top}+\Omega)^{-1}$ gives
+$M^{-1}P^{\top}\Omega^{-1}=TP^{\top}(PTP^{\top}+\Omega)^{-1}$, which yields \eqref{eq:update}.
+\end{proof}
+
+\begin{corollary}[Limiting cases]\label{cor:61}
+Let $\Omega=c\,\Omega_0$ with $\Omega_0\succ0$ fixed and $c>0$.
+\begin{enumerate}[label=(\roman*),nosep]
+\item As $c\to\infty$ (views infinitely uncertain), $\mu_{BL}\to\Pi$: the views are ignored.
+\item As $c\to0^{+}$ (views certain), if $P$ has full row rank, $\mu_{BL}\to\mu_0=\Pi+TP^{\top}(PTP^{\top})^{-1}(Q-P\Pi)$
+and $P\mu_0=Q$: the views hold exactly. With $P=I$, $\mu_0=Q$.
+\end{enumerate}
+\end{corollary}
+
+\begin{proof}
+Use \eqref{eq:update}, which needs no $\Omega^{-1}$. (i) $(PTP^{\top}+c\Omega_0)^{-1}=c^{-1}(c^{-1}PTP^{\top}+\Omega_0)^{-1}$,
+and $(c^{-1}PTP^{\top}+\Omega_0)^{-1}\to\Omega_0^{-1}$ by continuity of matrix inversion at the invertible
+matrix $\Omega_0$; so the product tends to $0$ and $\mu_{BL}\to\Pi$. (ii) If $P$ has full row rank,
+$PTP^{\top}\succ0$ is invertible, and by continuity $(PTP^{\top}+c\Omega_0)^{-1}\to(PTP^{\top})^{-1}$, giving $\mu_0$.
+Then $P\mu_0=P\Pi+PTP^{\top}(PTP^{\top})^{-1}(Q-P\Pi)=Q$. With $P=I$, $\mu_0=\Pi+T T^{-1}(Q-\Pi)=Q$.
+\end{proof}
+
+\begin{proposition}[How far $\mu_{BL}$ moves toward the views]\label{prop:62}
+Take $P=I$ as in the project, so $\mu_{BL}-\Pi=\tau\Sigma(\tau\Sigma+\Omega)^{-1}(Q-\Pi)$, and define the
+\emph{pull} $\pi=\|\mu_{BL}-\Pi\|/\|Q-\Pi\|$ (0 = prior, 1 = views).
+\begin{enumerate}[label=(\roman*),nosep]
+\item If $\Omega=c\,\tau\Sigma$ for a scalar $c>0$, then $\mu_{BL}-\Pi=(Q-\Pi)/(1+c)$ and $\pi=1/(1+c)$.
+\item If $\Sigma$ and $\Omega$ are diagonal, component $i$ moves the fraction $1/(1+\Omega_{ii}/(\tau\Sigma_{ii}))$.
+\item In general, let $u$ be a unit vector (the project uses the top eigenvector of $\Sigma$, the
+market factor), $d=Q-\Pi$, $d_{BL}=\mu_{BL}-\Pi$, $s=(u^{\top}d)^2/\|d\|^2$, $a=u^{\top}d_{BL}/u^{\top}d$ and
+$r=\|(I-uu^{\top})d_{BL}\|/\|(I-uu^{\top})d\|$. Then exactly
+\[
+\pi^2=s\,a^2+(1-s)\,r^2 .
+\]
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(i) $\tau\Sigma(\tau\Sigma+c\tau\Sigma)^{-1}=\tau\Sigma\,((1+c)\tau\Sigma)^{-1}=I/(1+c)$.
+(ii) The matrix $\tau\Sigma(\tau\Sigma+\Omega)^{-1}$ is diagonal with entries
+$\tau\Sigma_{ii}/(\tau\Sigma_{ii}+\Omega_{ii})$.
+(iii) Decompose orthogonally along $u$ and its complement (Pythagoras):
+$\|d_{BL}\|^2=(u^{\top}d_{BL})^2+\|(I-uu^{\top})d_{BL}\|^2=a^2(u^{\top}d)^2+r^2\|(I-uu^{\top})d\|^2
+=a^2s\|d\|^2+r^2(1-s)\|d\|^2$. Divide by $\|d\|^2$.
+\end{proof}
+
+\begin{remark}[The ``19 versus 43\%'' observation]
+In the project $\Omega$ is diagonal (past forecast errors) while $\Sigma$ is not. Stock by stock, the
+median of $\Omega_{ii}/(\tau\Sigma_{ii})$ is 19, which by (ii) would allow a pull of only about 5\%
+if $\Sigma$ were diagonal. The measured pull is 43\% (median over 128 months) because $\Sigma$ has a
+dominant market factor (largest eigenvalue 17 times the average variance): 60\% of $\|Q-\Pi\|^2$ lies
+along that eigenvector, where $\mu_{BL}$ moves 55\% of the way, against 23\% in the other directions,
+and (iii) combines these into 43\%. The market-wide part of the views passes through; stock-specific
+noise mostly does not. (Computed by \texttt{notebooks/bl\_pull.py}; the identity in (iii) is checked
+numerically to $10^{-10}$.)
+\end{remark}
+
+%==========================================================================
+\section{Tail risk: CVaR is coherent, VaR is not}
+
+Let $L$ be an integrable loss (positive values are losses) and $\alpha\in(0,1)$ (the project uses
+$\alpha=0.95$). Define
+\[
+\mathrm{VaR}_\alpha(L)=\inf\{\ell\in\R:\ \Prob(L\le\ell)\ge\alpha\},
+\]
+\[
+\varphi_L(\zeta)=\zeta+\frac{\E[(L-\zeta)^+]}{1-\alpha},\qquad
+\mathrm{CVaR}_\alpha(L)=\min_{\zeta\in\R}\varphi_L(\zeta).
+\]
+A risk measure $\varrho$ is \emph{coherent} (Artzner et al., 1999) if it is monotone
+($L_1\le L_2$ a.s.\ implies $\varrho(L_1)\le\varrho(L_2)$), translation invariant
+($\varrho(L+c)=\varrho(L)+c$ for constants $c$), positively homogeneous ($\varrho(\lambda L)=\lambda\varrho(L)$
+for $\lambda>0$) and subadditive ($\varrho(L_1+L_2)\le\varrho(L_1)+\varrho(L_2)$).
+
+\begin{theorem}\label{thm:T7}
+\begin{enumerate}[label=(\alph*),nosep]
+\item The minimum defining $\mathrm{CVaR}_\alpha$ exists and is attained at $\zeta=\mathrm{VaR}_\alpha(L)$.
+\item $\mathrm{CVaR}_\alpha$ is a coherent risk measure.
+\item $\mathrm{VaR}_\alpha$ is not subadditive in general.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) $\varphi_L$ is convex, since $\zeta\mapsto(L-\zeta)^+$ is convex for every outcome and expectation
+preserves convexity. For $h>0$, $\frac1h[(L-\zeta-h)^+-(L-\zeta)^+]\to-\mathbf 1\{L>\zeta\}$ as $h\downarrow0$
+and is bounded by 1 in absolute value, so by dominated convergence the right derivative is
+\[
+\varphi_L'^{+}(\zeta)=1-\frac{\Prob(L>\zeta)}{1-\alpha}.
+\]
+Let $v=\mathrm{VaR}_\alpha(L)$. By right-continuity of the distribution function, $\Prob(L\le v)\ge\alpha$, so
+$\Prob(L>v)\le1-\alpha$ and $\varphi_L'^{+}(v)\ge0$. For $\zeta<v$, $\Prob(L\le\zeta)<\alpha$ by the definition
+of $v$, so $\varphi_L'^{+}(\zeta)<0$; hence $\varphi_L$ is non-increasing on $(-\infty,v]$ and non-decreasing on
+$[v,\infty)$ (a convex function is non-decreasing where its right derivative is non-negative).
+Therefore $v$ is a minimizer and $\mathrm{CVaR}_\alpha(L)=v+\E[(L-v)^+]/(1-\alpha)$, the formula used in
+the code; on an equally weighted sample it equals the average of the worst $(1-\alpha)$ share of
+losses, with fractional weight on the boundary outcome (Rockafellar and Uryasev, 2002).
+
+(b) Let $\zeta_1,\zeta_2$ be minimizers for $L_1,L_2$.
+\emph{Monotone:} if $L_1\le L_2$ a.s., then $(L_1-\zeta)^+\le(L_2-\zeta)^+$, so $\varphi_{L_1}\le\varphi_{L_2}$
+pointwise and their minima are ordered.
+\emph{Translation invariant:} $\varphi_{L+c}(\zeta)=c+\varphi_L(\zeta-c)$, so the minima differ by $c$.
+\emph{Positively homogeneous:} for $\lambda>0$, $\varphi_{\lambda L}(\zeta)=\lambda\,\varphi_L(\zeta/\lambda)$, so
+$\min\varphi_{\lambda L}=\lambda\min\varphi_L$.
+\emph{Subadditive:} since $(x+y)^+\le x^++y^+$,
+\begin{align*}
+\mathrm{CVaR}_\alpha(L_1+L_2)&\le\varphi_{L_1+L_2}(\zeta_1+\zeta_2)
+=\zeta_1+\zeta_2+\frac{\E[(L_1-\zeta_1+L_2-\zeta_2)^+]}{1-\alpha}\\
+&\le\varphi_{L_1}(\zeta_1)+\varphi_{L_2}(\zeta_2)=\mathrm{CVaR}_\alpha(L_1)+\mathrm{CVaR}_\alpha(L_2).
+\end{align*}
+
+(c) Let $\alpha=0.95$ and let $L_A,L_B$ be independent, each equal to 100 with probability $0.04$
+and 0 otherwise (two loans). Since $\Prob(L_A\le0)=0.96\ge0.95$ and $\Prob(L_A\le\ell)=0$ for $\ell<0$,
+$\mathrm{VaR}_{0.95}(L_A)=\mathrm{VaR}_{0.95}(L_B)=0$. The sum takes the values 0, 100, 200 with
+probabilities $0.9216$, $0.0768$, $0.0016$; since $\Prob(L_A+L_B\le\ell)\le0.9216<0.95$ for $\ell<100$
+and $\Prob(L_A+L_B\le100)=0.9984$, $\mathrm{VaR}_{0.95}(L_A+L_B)=100>0+0$. Diversifying across the two
+loans appears to \emph{raise} risk under VaR.
+\end{proof}
+
+\begin{remark}
+In the same example CVaR behaves as it should: by (a), $\mathrm{CVaR}_{0.95}(L_A)=0+4/0.05=80$, and for
+the sum, $\varphi(\zeta)=160-0.568\zeta$ on $[0,100]$ and $6.4+0.968\zeta$ on $[100,200]$, so
+$\mathrm{CVaR}_{0.95}(L_A+L_B)=\varphi(100)=103.2\le80+80$. VaR does satisfy the other three axioms;
+only subadditivity fails. This is why the project reports CVaR alongside variance.
+\end{remark}
+
+%==========================================================================
+\section*{Numerical checks}
+Every statement above is also checked by automated tests in the code (all pass):
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+Result & Tests \\
+\midrule
+T1 & \texttt{test\_T1\_unique\_optimum\_strong\_concavity} \\
+T2, Cor.~2.1 & \texttt{test\_T2\_*} (3 tests), \texttt{test\_cor21\_two\_fund\_separation} \\
+T3 & \texttt{test\_T3\_*} (3 tests, including the case with no tangency portfolio) \\
+T4 & \texttt{test\_T4\_*} (3 tests, with and without sector caps, and on the real data) \\
+T5 & \texttt{test\_T5\_*} (3 tests, active-set changes, tightness, real data) \\
+T6, Cor.~6.1 & \texttt{test\_T6\_*} (3 tests) and the Cor.~6.1 tests \\
+T7 & \texttt{test\_T7\_*} (3 tests, including the counterexample) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{thebibliography}{9}
+\bibitem{artzner}P.~Artzner, F.~Delbaen, J.-M.~Eber and D.~Heath, Coherent measures of risk, \emph{Math.\ Finance} 9 (1999), 203--228.
+\bibitem{bl}F.~Black and R.~Litterman, Global portfolio optimization, \emph{Financ.\ Anal.\ J.} 48 (1992), 28--43.
+\bibitem{boyd}S.~Boyd and L.~Vandenberghe, \emph{Convex Optimization}, Cambridge University Press, 2004.
+\bibitem{markowitz}H.~Markowitz, Portfolio selection, \emph{J.\ Finance} 7 (1952), 77--91.
+\bibitem{merton}R.~C.~Merton, An analytic derivation of the efficient portfolio frontier, \emph{J.\ Financ.\ Quant.\ Anal.} 7 (1972), 1851--1872.
+\bibitem{ru}R.~T.~Rockafellar and S.~Uryasev, Conditional value-at-risk for general loss distributions, \emph{J.\ Bank.\ Finance} 26 (2002), 1443--1471.
+\bibitem{theil}H.~Theil and A.~S.~Goldberger, On pure and mixed statistical estimation in economics, \emph{Int.\ Econ.\ Rev.} 2 (1961), 65--78.
+\end{thebibliography}
+
+\end{document}

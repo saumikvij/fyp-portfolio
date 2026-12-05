@@ -5,21 +5,22 @@ statement (with the corrections from the advisor's mid-term feedback, DECISIONS 
 steps of the proof, the traps to avoid, and the test that checks it numerically.
 Depth priority (plan Section 2.3): **T4, T5, T6** first.
 
-## Status (7 Nov 2026)
+## Status (updated 30 Nov 2026)
 
-"Checked" means the statement holds numerically in the listed tests (all 329 tests pass); it is
-evidence, not a proof. "Outline" means the steps below are written. No proof is written out yet:
-the student writes them for the final report, T4–T6 first.
+"Checked" means the statement holds numerically in the listed tests (all 333 tests pass); it is
+evidence, not a proof. "Outline" means the steps below are written. Full proofs of T1–T7,
+Cor. 2.1, Cor. 6.1 and Prop. 6.2 (the pull decomposition) are written in `report/proofs/proofs.tex`
+(updated 30 Nov 2026).
 
 | Result | Statement fixed | Outline | Numerically checked | Proof written |
 |---|---|---|---|---|
-| T1 existence, uniqueness | yes | yes | yes (1 test) | no |
-| T2 frontier + Cor. 2.1 | yes | yes | yes (4 tests) | no |
-| T3 tangency (excess returns) | yes, corrected (A5.1 item 1) | yes | yes (3 tests) | no |
-| T4 KKT with sector limits | yes, corrected (A5.1 item 2) | yes | yes (3 tests, real data included) | no |
-| T5 sensitivity to μ | yes, restated as (a) Lipschitz bound, (b) κ(Σ) bound | yes | yes (3 tests, real data included) | no |
-| T6 BL posterior + Cor. 6.1 | yes | yes | yes (3 tests + Cor. 6.1 tests) | no |
-| T7 CVaR coherent, VaR not | yes | yes | yes (3 tests) | no |
+| T1 existence, uniqueness | yes | yes | yes (1 test) | yes (proofs.tex) |
+| T2 frontier + Cor. 2.1 | yes | yes | yes (4 tests) | yes (proofs.tex) |
+| T3 tangency (excess returns) | yes, corrected (A5.1 item 1) | yes | yes (3 tests) | yes (proofs.tex) |
+| T4 KKT with sector limits | yes, corrected (A5.1 item 2) | yes | yes (3 tests, real data included) | yes (proofs.tex) |
+| T5 sensitivity to μ | yes, restated as (a) Lipschitz bound, (b) κ(Σ) bound | yes | yes (3 tests, real data included) | yes (proofs.tex) |
+| T6 BL posterior + Cor. 6.1 | yes | yes | yes (3 tests + Cor. 6.1 tests) | yes (proofs.tex) |
+| T7 CVaR coherent, VaR not | yes | yes | yes (3 tests) | yes (proofs.tex) |
 | Σ ≻ 0 (assumption of T1, T4, T5) | — | — | yes, at all 128 rebalance dates | not needed (data check) |
 
 ## Conventions (state these once, before T1)
@@ -213,7 +214,7 @@ With P = I: μ_BL − Π = τΣ(τΣ + Ω)⁻¹(Q − Π).
 - If Ω = cτΣ, the movement is exactly 1/(1 + c) in every direction.
 - Ours is not of that form: Ω is diagonal, with median Ω_ii/(τΣ_ii) = 19, which alone would
   suggest 1/20 = 5%. But Σ has a dominant market factor (largest eigenvalue ≈ 17× the average
-  variance). Measured over the 128 months (median): 59% of ‖Q − Π‖² lies along that eigenvector,
+  variance). Measured over the 128 months (median): 60% of ‖Q − Π‖² lies along that eigenvector,
   where μ moves 55% of the way, and 23% in the other directions, giving the overall
   ‖μ_BL − Π‖/‖Q − Π‖ = 43%.
 - The report should define "pull" = ‖μ_BL − Π‖₂/‖Q − Π‖₂ and give this decomposition.

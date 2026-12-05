@@ -1,0 +1,195 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage{latexsym,amssymb,enumerate,amsmath,epsfig,amsthm}
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace,color}
+\usepackage{graphics}
+\usepackage{subfigure}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\newcommand{\redcolor}[1]{\textcolor{red}{#1}}
+
+\newtheorem*{thm}{Theorem}
+\newtheorem{prop}{Proposition}
+\newcommand{\one}{\mathbf{1}}
+
+% Every number in this report is generated from the project's result tables
+% (notebooks/final_report_numbers.py); none is typed by hand.
+\input{numbers}
+
+\title{Risk-Aware Portfolio Recommendation via Mean--Variance Optimization with ML-Informed Black--Litterman Views}
+\author{
+Saumik Vij\thanks{BSc Mathematics, the Hong Kong University of Science and Technology, Clear Water Bay, Hong Kong. Email: {\bf svij@connect.ust.hk}}
+\and
+Shingyu Leung (Supervisor)\thanks{Department of Mathematics, the Hong Kong University of Science and Technology, Clear Water Bay, Hong Kong. Email: {\bf masyleung@ust.hk}}
+}
+
+\markboth{S. Vij}{MATH4999 Project Final Report}
+\pagestyle{myheadings}
+\date{7 December 2026}
+
+\begin{document}
+\thispagestyle{plain}
+\maketitle
+
+\begin{abstract}
+We build and analyse a tool that turns an amount and a risk tolerance into a portfolio of 51 large US stocks, by mean--variance optimization with Black--Litterman expected returns (a market prior blended with machine-learning (ML) forecasts, weighted by their past accuracy) and an ML-forecast covariance matrix. We prove seven supporting results. Over \NDates{} out-of-sample months the ML return forecasts show no reliable skill, yet Black--Litterman makes them safe: turnover falls from \TurnENRaw{} to \TurnENBL{} a month, and a small forecast perturbation changes \NudgeBL{} of the portfolio instead of \NudgeMk{}. The ML volatility model cuts forecast error by \VolCutTrail{} and the average overstatement of portfolio risk from \OverSample{} to \OverML{}. No Sharpe-ratio difference is statistically significant: the gains are in stability and risk accuracy, not in returns.
+\end{abstract}
+
+\section{Introduction}
+
+Markowitz's mean--variance model~\cite{markowitz52} trades return against risk, but its weights react strongly to small errors in estimated expected returns~\cite{bestgrauer91}, and in practice it often fails to beat equal weighting~\cite{demiguel09}. Black and Litterman~\cite{blacklitterman92} start instead from the returns implied by market capitalizations and move away only as far as the investor's views are trusted. ML models can forecast returns~\cite{gkx20} and so supply views, but the forecasts are noisy.
+
+This project combines these ideas in a recommendation tool: a user enters an amount and a risk tolerance and receives a long-only portfolio of whole shares, with at most 10\% in any stock and 25\% in any sector. Our question is: \emph{can ML forecasts passed through Black--Litterman give portfolios that are more stable, with more accurately stated risk, than classical mean--variance, without losing risk-adjusted return?} We contribute proofs of seven results (T1--T7), a walk-forward evaluation with fully specified tests, an ML volatility model and a tested tool.
+
+\section{Background of Research and Methodology}
+
+\textbf{Setting and scaling.} There are $n=51$ stocks in $K=11$ sectors and weights $w\in\mathbb{R}^n$. All quantities are monthly: $\mu$ holds expected \emph{excess} returns over the Treasury bill, $\Sigma\succ0$ is the covariance matrix (daily sample covariance of the last 252 trading days $\times21$, or the ML version of Section~2.2), and $\Omega$ is a monthly variance; annualization ($\times12$ for means, $\times\sqrt{12}$ for volatility and Sharpe ratios) is used only for reporting. The sector matrix $S\in\{0,1\}^{K\times n}$ has $S_{ki}=1$ iff stock $i$ is in sector $k$; each stock lies in exactly one sector $k(i)$, so $(S^{\top}\rho)_i=\rho_{k(i)}$. The tool solves
+\begin{equation}\label{eq:P}
+\max_{w\in C}\ \mu^{\top}w-\tfrac{\gamma}{2}w^{\top}\Sigma w,\qquad C=\{w:\ \one^{\top}w=1,\ 0\le w_i\le 0.10,\ Sw\le 0.25\,\one\},
+\end{equation}
+with risk aversion $\gamma=10,5,2$ for low, medium and high tolerance (only upper sector bounds; lower bounds would duplicate $w\ge0$).
+
+\subsection{Mathematical results}
+All results are proved in full in the project's written proofs; we state them with their key step. Each is also verified numerically on the real data (e.g.\ the largest KKT residual of the worked example is \KKTMax{}).
+
+\textbf{Classical results.} \emph{T1:} if $\Sigma\succ0$, (\ref{eq:P}) has a unique solution ($C$ is compact and convex, non-empty since $1/N$ is feasible with largest sector $6/51<0.25$, and the objective is strictly concave). \emph{T2}~\cite{merton72}: with only $\one^{\top}w=1$ and $\mu^{\top}w=m$ ($\mu$ not a multiple of $\one$), and $A=\one^{\top}\Sigma^{-1}\one$, $B=\one^{\top}\Sigma^{-1}\mu$, $C_0=\mu^{\top}\Sigma^{-1}\mu$, $D=AC_0-B^2>0$, the minimum variance is $(Am^2-2Bm+C_0)/D$, a parabola in $m$ with vertex at the minimum-variance portfolio $\Sigma^{-1}\one/A$, and the optimal weights are affine in $m$ (two-fund separation). \emph{T3:} since $\mu$ is an excess return, the maximum-Sharpe portfolio is $w_T=\Sigma^{-1}\mu/(\one^{\top}\Sigma^{-1}\mu)$, which exists iff $\one^{\top}\Sigma^{-1}\mu>0$, with Sharpe ratio $\sqrt{\mu^{\top}\Sigma^{-1}\mu}$ (no $r_f$ term; by Cauchy--Schwarz). \emph{T7}~\cite{artzner99,rockafellar00}: the conditional value-at-risk of a loss $L$, ${\rm CVaR}_\alpha(L)=\min_\zeta\{\zeta+E[(L-\zeta)^+]/(1-\alpha)\}$, attained at $\zeta={\rm VaR}_\alpha(L)$, is coherent (subadditivity: $(x+y)^+\le x^++y^+$); the value-at-risk (VaR) is not: two independent loans losing 100 with probability 4\% have ${\rm VaR}_{0.95}=0$ each but $100$ together.
+
+\begin{thm}[T4: Karush--Kuhn--Tucker (KKT) conditions with sector limits]
+$w^*\in C$ solves (\ref{eq:P}) iff there are $\nu\in\mathbb{R}$, $\lambda,\eta\in\mathbb{R}^n_+$, $\rho\in\mathbb{R}^K_+$ with
+\[
+\mu_i-\gamma(\Sigma w^*)_i=\nu-\lambda_i+\eta_i+\rho_{k(i)},\qquad \lambda_iw_i^*=0,\quad \eta_i(w_i^*-0.10)=0,\quad \rho_k\big((Sw^*)_k-0.25\big)=0 .
+\]
+\end{thm}
+\noindent\emph{Proof.} With $g$ the negated objective, $\nabla g(w^*)=-\nu\one+\lambda-\eta-S^{\top}\rho$. For $v\in C$, convexity, the budget $\one^{\top}(v-w^*)=0$ and complementary slackness give $g(v)-g(w^*)\ge\nabla g(w^*)^{\top}(v-w^*)=\lambda^{\top}v+\eta^{\top}(0.10\,\one-v)+\rho^{\top}(0.25\,\one-Sv)\ge0$, so the conditions are sufficient; they are necessary because the constraints are affine (Slater's condition also holds at $1/N$)~\cite{boyd04}. \emph{Meaning:} the left side is stock $i$'s marginal benefit; stocks held strictly between $0$ and $10\%$ share the value $\nu+\rho_{k(i)}$ within a sector, a stock with a lower value is held at exactly zero, and $\rho_k>0$ is the shadow price of sector $k$'s cap.
+
+\begin{thm}[T5: sensitivity to $\mu$]
+Let $w_1,w_2$ be the optimal weights for $\mu_1,\mu_2$, with $\Delta w^*=w_1-w_2$ and $\Delta\mu=\mu_1-\mu_2$. (a) $\|\Delta w^*\|\le\|\Delta\mu\|/(\gamma\lambda_{\min}(\Sigma))$ for any non-empty closed convex feasible set, even if the active constraints change. (b) Without constraints, the relative change in $w^*$ is at most $\kappa(\Sigma)=\lambda_{\max}/\lambda_{\min}$ times that in $\mu$, and this is attained.
+\end{thm}
+\noindent\emph{Proof of (a).} Adding the optimality conditions $(\mu_j-\gamma\Sigma w_j)^{\top}(v-w_j)\le0$ at $w_1$ ($v=w_2$) and at $w_2$ ($v=w_1$) gives $\gamma\,\Delta w^{*\top}\Sigma\,\Delta w^*\le\Delta\mu^{\top}\Delta w^*$; bound the left side below by $\gamma\lambda_{\min}\|\Delta w^*\|^2$ and the right side by Cauchy--Schwarz. On our data $\kappa(\Sigma)$ has median \KappaMed{} and maximum \KappaMax{}, so forecast errors can be strongly amplified.
+
+\begin{thm}[T6: Black--Litterman posterior~\cite{blacklitterman92,theil61}]
+With prior $\mu\sim N(\Pi,\tau\Sigma)$, $\Pi=\delta\Sigma w_{\rm mkt}$, and views $Q=P\mu+\varepsilon$, $\varepsilon\sim N(0,\Omega)$ independent of $\mu$, $\Omega\succ0$,
+\[
+\mu_{BL}=\big[(\tau\Sigma)^{-1}+P^{\top}\Omega^{-1}P\big]^{-1}\big[(\tau\Sigma)^{-1}\Pi+P^{\top}\Omega^{-1}Q\big]=\Pi+\tau\Sigma P^{\top}(P\tau\Sigma P^{\top}+\Omega)^{-1}(Q-P\Pi).
+\]
+\end{thm}
+\noindent\emph{Proof.} Completing the square in the posterior density gives $\mu\mid Q\sim N(M^{-1}b,M^{-1})$ with $M=(\tau\Sigma)^{-1}+P^{\top}\Omega^{-1}P$ and $b=(\tau\Sigma)^{-1}\Pi+P^{\top}\Omega^{-1}Q$; generalized least squares on the stacked observations $(\Pi,Q)$ gives the same $M^{-1}b$; and $P^{\top}\Omega^{-1}(P\tau\Sigma P^{\top}+\Omega)=M\tau\Sigma P^{\top}$ gives the update form. With $\Omega=c\,\Omega_0$: as $c\to\infty$, $\mu_{BL}\to\Pi$; as $c\to0$ ($P$ of full row rank), $P\mu_{BL}\to Q$.
+
+\begin{prop}[How far $\mu_{BL}$ moves]
+With $P=I$, let the \emph{pull} be $\pi=\|\mu_{BL}-\Pi\|/\|Q-\Pi\|$. If $\Omega=c\,\tau\Sigma$, $\pi=1/(1+c)$. For a unit vector $u$, with $s$ the share of $\|Q-\Pi\|^2$ along $u$ and $a$, $r$ the fractions moved along and orthogonal to $u$, $\pi^2=s\,a^2+(1-s)\,r^2$.
+\end{prop}
+
+\subsection{Black--Litterman specification and ML models}
+\textbf{Prior and views.} $w_{\rm mkt}$ are market-value weights, $\delta=2.5$, $\tau=0.05$ and $P=I$, so $Q$ is each stock's forecast next-month excess return. $\Omega$ is diagonal (``$\Omega$-A''): $\Omega_{ii}=(\sum e_i^2+k\,\Sigma_{ii})/(n_i+k)$, the stock's last $n_i\le24$ squared forecast errors shrunk toward its return variance with $k=12$; an inaccurate model gets a large $\Omega_{ii}$ and little weight.
+
+\textbf{Return models.} Thirteen rank-normalized price features (momentum, reversal, volatility, beta, RSI and others) feed an elastic net~\cite{zou05} and LightGBM~\cite{ke17}; a small neural network (MLP) was also tested. Models are retrained every 12 months on past data, with hyper-parameters chosen on the latest 24 months. The final design averages the elastic-net and LightGBM forecasts into one view per stock: their errors are almost perfectly correlated, so two separate views would count the same evidence twice.
+
+\textbf{Risk model.} A third elastic net forecasts next-month log volatility from the log volatility over the last 5, 21, 63 and 252 days, the 21-day high--low range~\cite{parkinson80} and the market's 21-day volatility. With $D$ the forecast monthly volatilities and $R$ the trailing 252-day correlation matrix, $\Sigma=DRD$ has the forecast variances on its diagonal and is positive definite, since the sample covariance, and hence $R$, is positive definite at every date (checked). Baselines: trailing 63-day volatility and the heterogeneous autoregressive (HAR) model~\cite{corsi09}.
+
+\subsection{Data, backtest and statistics}
+Daily prices of 51 large US stocks (4--6 per sector of the Global Industry Classification Standard, listed before 2010), SPY (an S\&P 500 index fund) and the 13-week Treasury bill rate cover January 2010 to August 2026 (Yahoo Finance). At each month-end from December 2015 to July 2026 (\NDates{} decisions) each strategy uses only data available then (tested by scrambling later data), holds for a month and pays 10 basis points (bps) per unit of turnover. Strategies (same caps): S1 equal weight, S2 SPY, S3 minimum variance, S4 Markowitz with historical-mean $\mu$, S5 Markowitz with ML $\mu$, S6 Black--Litterman with ML views, and the prior alone. S6 (elastic net, $\Omega$-A, $\tau=0.05$, $\gamma=5$) was fixed before any result; the final design (averaged views, ML risk model) was chosen after a wider model search, so it is reported \emph{alongside} S6.
+
+Sharpe ratios carry 95\% intervals from Lo's standard error $\sqrt{(1+{\rm SR}^2/2)/T}$ on monthly excess returns, annualized by $\sqrt{12}$~\cite{lo02}. Paired Sharpe differences use a circular block bootstrap~\cite{politis92} (common 6-month blocks, $\approx T^{1/3}$; 10{,}000 resamples; seed 42; recentred $p$-values), checked with 3- and 12-month blocks and the Memmel test~\cite{memmel03}. Holm's correction~\cite{holm79} covers one family of \NTests{} tests: \{elastic net, LightGBM, MLP\} $\times$ \{three $\Omega$ choices\} $\times$ \{S6 vs S5, S6 vs S4, S6 vs S1\}, plus S6 vs the prior. Turnover differences use Newey--West $t$-statistics~\cite{newey87} (lag $\lfloor4(T/100)^{2/9}\rfloor=4$), and volatility forecasts the Diebold--Mariano test~\cite{diebold95}.
+
+\textbf{The tool.} It solves (\ref{eq:P}) with the final design's inputs at the latest month-end; its \emph{target} weights equal the backtested weights (tested to $10^{-9}$). Whole shares are bought by rounding down, then spending leftover cash only where it moves a holding toward its target within the caps, so held weights differ slightly from the target.
+
+\section{Results and Discussion}
+
+\textbf{Return forecasts carry almost no signal.} The mean monthly rank correlation between forecasts and realized returns is \ICEN{} (elastic net), \ICLG{} (LightGBM) and \ICMLP{} (MLP), all with Newey--West $|t|<0.6$; the elastic net calls the direction right \HitEN{} of the time, equal to the share of stock-months that rose. More than 1{,}100 further settings, checked against a placebo with shuffled targets, found none that reliably beat the placebo.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_stability.pdf}
+\caption{(a) Monthly turnover, elastic-net views, $\gamma=5$ (dashed: means). (b) Portfolio changed when every forecast gets $N(0,0.25\%^2)$ noise, \NudgeDates{} dates $\times$ \NudgeDraws{} draws (typical forecast error \NudgeErr{}).}\label{fig:stab}
+\end{figure}
+
+\textbf{Black--Litterman stabilizes the portfolio.} With the same forecasts, Black--Litterman cuts monthly turnover from \TurnENRaw{} to \TurnENBL{} for the elastic net ($t$ = \TurnENT), \TurnLGRaw{} to \TurnLGBL{} for LightGBM ($t$ = \TurnLGT) and \TurnMLPRaw{} to \TurnMLPBL{} for the MLP ($t$ = \TurnMLPT; Figure~\ref{fig:stab}a). A forecast perturbation \NudgeRatio{} times smaller than a typical forecast error changes a median \NudgeMk{} of the Markowitz portfolio but \NudgeBL{} of the Black--Litterman one (Figure~\ref{fig:stab}b), consistent with Theorems T5 and T6. The posterior moves a median \PullH{} of the way from $\Pi$ to the views for S6 (\PullF{} for the final design). The median $\Omega_{ii}/(\tau\Sigma_{ii})$ is \RatioH{}, which alone would allow about \DiagH{}; but $\Sigma$'s largest eigenvalue (the market factor) is \TopH{} times the average variance, \ShareH{} of $\|Q-\Pi\|^2$ lies along it, and $\mu_{BL}$ moves \MoveTopH{} of the way there against \MoveRestH{} in other directions, which Proposition~1 combines into \PullH{}. The market-wide part of the views passes and stock-specific noise is filtered.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_risk.pdf}
+\caption{(a) Error of next-month log-volatility forecasts, 51 stocks. (b) Average overstatement of the final portfolio's predicted volatility.}\label{fig:risk}
+\end{figure}
+
+\textbf{The ML risk model forecasts volatility better.} Over 2016--2026 the mean squared error of log volatility is \MSEMLAll{} for the ML model, against \MSEHARAll{} for HAR and \MSETrailAll{} for trailing volatility (\VolCutHAR{} and \VolCutTrail{} lower), in both sub-periods (Figure~\ref{fig:risk}a), with Diebold--Mariano statistics \DMTrailA{} and \DMTrailB{} against trailing volatility and \DMHARA{} and \DMHARB{} against HAR (all $p\le\DMpMax$): volatility clusters~\cite{corsi09}, so its past is informative. The final portfolio's predicted volatility overstates the realized one by \OverSample{} on average with the sample $\Sigma$ but \OverML{} with $\Sigma=DRD$. The gain is in stated-risk accuracy: alone, the ML $\Sigma$ does not raise the Sharpe ratio (prior \PriorMLSharpe{} vs \PriorSharpe{}, bootstrap $p=\MLSigVsPriorP$) and, since $D$ changes monthly, raises the prior's turnover from \PriorTurn{} to \PriorMLTurn{}.
+
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Jan 2016 -- Aug 2026, 10 bps costs, $\gamma=5$. Geometric return and volatility p.a.; Sharpe ratio of monthly excess returns with 95\% CI; drawdown on the daily path; CVaR: mean of the worst 5\% of months; mean monthly turnover.}\label{tab:main}
+\begin{tabular}{lcccccc}
+\toprule
+Strategy & Return & Vol. & Sharpe [95\% CI] & Max DD & CVaR & Turnover \\
+\midrule
+\RowEW
+\RowSPY
+\RowMinVar
+\RowMarkHist
+\RowMarkML
+\RowHead
+\RowPrior
+\RowFinal
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Risk-adjusted performance.} Sharpe ratios in Table~\ref{tab:main} lie in a narrow band, with 95\% intervals about $\pm0.6$ wide. On the same forecasts Black--Litterman lifts the Sharpe ratio from \MarkMLSharpe{} (S5) to \HeadSharpe{} (S6); the final design reaches \FinalSharpe{}, above SPY (\SPYSharpe{}) with lower volatility (\FinalVol{} vs \SPYVol{}), and close to the prior (\PriorSharpe{}) and equal weight (\EWSharpe{}). No difference is significant: across the \NTests{} planned tests the smallest Holm-adjusted $p$ is \MinHolm{}, and the final design differs from the prior by \FinalVsPrior{} ($p=\FinalVsPriorP$, Holm over its four comparisons). The final design trades \FinalTurn{} a month: more than S6, since $D$ changes monthly, but less than S5.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_growth.pdf}
+\caption{\$10{,}000 from 31 Dec 2015: the tool (whole shares), Markowitz ($\gamma=5$, historical $\mu$), equal weight (monthly rebalancing) and SPY (bought once); 10 bps on trades.}\label{fig:growth}
+\end{figure}
+
+\begin{table}[!b]
+\centering\footnotesize
+\caption{\$10{,}000 from 31 Dec 2015 to 31 Aug 2026 (tool: whole shares; others: fractional weights); volatility of monthly returns p.a.; drawdown between month-ends.}\label{tab:tool}
+\begin{tabular}{lcccc}
+\toprule
+Portfolio & Final value & CAGR & Volatility & Max drawdown \\
+\midrule
+\RowSimToolLo
+\RowSimToolMe
+\RowSimToolHi
+\RowSimMkLo
+\RowSimMkMe
+\RowSimMkHi
+\RowSimEW
+\RowSimSPY
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The recommendation tool.} Following the tool as an investor would (Table~\ref{tab:tool}), volatility rises with risk tolerance, from \SimToolLoVol{} (low) to \SimToolMeVol{} (medium) and \SimToolHiVol{} (high), so the setting controls the risk taken. At low and medium risk the tool was less volatile than Markowitz at the same $\gamma$, equal weight and SPY, with smaller drawdowns than Markowitz and SPY, at the cost of slower growth; at high risk it grew \SimToolHiCAGR{} a year, close to Markowitz (\SimMkHiCAGR{}) and above SPY (\SimSPYCAGR{}). Equal weight grew faster than the medium-risk tool, with a smaller drawdown. For \$10{,}000 at medium risk (data to 31 August 2026) the target holds \ToolMeTarget{} stocks; whole shares buy \ToolMeHold{}, leave \ToolMeCash{} in cash and differ from the target weights by at most \ToolMeGap{} percentage points, all constraints satisfied. Without the sector rule, S6 would exceed 25\% in one sector in \SectorWouldExceed{} of \NDates{} months (up to \SectorMaxFree{}).
+
+\textbf{Robustness and limitations.} On 20 random universes of 51 S\&P 500 stocks with the same sector counts, Black--Litterman cut turnover in \RTwentyLess{} of 20 (median \RSFiveTurn{} to \RSSixTurn{}) and S6 did not consistently beat the prior (it did in \RBeatsPrior{} of 20; Sharpe difference median \RDiffMed{}, range \RDiffMin{} to \RDiffMax{}): the relative conclusions do not depend on the stock list. Levels do: equal weight earns \ROrigEW{} on our stocks, as in the median random universe, but S6's Sharpe ratio (\ROrigSix{}) exceeds the random median (\RRandSix{}) and is beaten by only \ROrigSixAbove{} of 20. A universe chosen by 2015 trading volume, without hindsight, scores as high (\RLiqSix{}), suggesting an effect of large liquid stocks rather than look-ahead, but all universes are today's index members, so survivorship bias remains. Market weights use current share counts, and the sample is one mostly rising decade.
+
+\section{Conclusion}
+
+Raw ML forecasts make mean--variance portfolios unstable (T5); Black--Litterman, trusting them by past errors, keeps their little signal and filters their noise. Its portfolios are far steadier (turnover \TurnCut{} lower; a forecast perturbation moves \NudgeBL{} of the portfolio, not \NudgeMk{}), their stated risk is more accurate (overstated by \OverML{}, not \OverSample{}), and their volatility follows the chosen risk level. Since monthly return forecasts from price data carry little signal, the tool aims at steady, risk-matched returns rather than beating the market. Future work: richer data for views, sector views, shrinkage covariances, survivorship-free data.
+
+{\footnotesize
+\begin{thebibliography}{99}
+\bibitem{artzner99}{\sc P.~Artzner, F.~Delbaen, J.-M.~Eber \& D.~Heath}, Coherent measures of risk, {\em Math.\ Finance}, 9 (1999), pp.~203--228.
+\bibitem{bestgrauer91}{\sc M.~J.~Best \& R.~R.~Grauer}, On the sensitivity of mean-variance-efficient portfolios to changes in asset means, {\em Rev.\ Financ.\ Stud.}, 4 (1991), pp.~315--342.
+\bibitem{blacklitterman92}{\sc F.~Black \& R.~Litterman}, Global portfolio optimization, {\em Financ.\ Anal.\ J.}, 48 (1992), pp.~28--43.
+\bibitem{boyd04}{\sc S.~Boyd \& L.~Vandenberghe}, {\em Convex Optimization}, Cambridge University Press, 2004.
+\bibitem{corsi09}{\sc F.~Corsi}, A simple approximate long-memory model of realized volatility, {\em J.\ Financ.\ Econom.}, 7 (2009), pp.~174--196.
+\bibitem{demiguel09}{\sc V.~DeMiguel, L.~Garlappi \& R.~Uppal}, Optimal versus naive diversification, {\em Rev.\ Financ.\ Stud.}, 22 (2009), pp.~1915--1953.
+\bibitem{diebold95}{\sc F.~X.~Diebold \& R.~S.~Mariano}, Comparing predictive accuracy, {\em J.\ Bus.\ Econ.\ Stat.}, 13 (1995), pp.~253--263.
+\bibitem{gkx20}{\sc S.~Gu, B.~Kelly \& D.~Xiu}, Empirical asset pricing via machine learning, {\em Rev.\ Financ.\ Stud.}, 33 (2020), pp.~2223--2273.
+\bibitem{holm79}{\sc S.~Holm}, A simple sequentially rejective multiple test procedure, {\em Scand.\ J.\ Stat.}, 6 (1979), pp.~65--70.
+\bibitem{ke17}{\sc G.~Ke et al.}, LightGBM: a highly efficient gradient boosting decision tree, {\em Adv.\ Neural Inf.\ Process.\ Syst.}, 30 (2017), pp.~3146--3154.
+\bibitem{lo02}{\sc A.~W.~Lo}, The statistics of Sharpe ratios, {\em Financ.\ Anal.\ J.}, 58 (2002), pp.~36--52.
+\bibitem{markowitz52}{\sc H.~Markowitz}, Portfolio selection, {\em J.\ Finance}, 7 (1952), pp.~77--91.
+\bibitem{memmel03}{\sc C.~Memmel}, Performance hypothesis testing with the Sharpe ratio, {\em Finance Lett.}, 1 (2003), pp.~21--23.
+\bibitem{merton72}{\sc R.~C.~Merton}, An analytic derivation of the efficient portfolio frontier, {\em J.\ Financ.\ Quant.\ Anal.}, 7 (1972), pp.~1851--1872.
+\bibitem{newey87}{\sc W.~K.~Newey \& K.~D.~West}, A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix, {\em Econometrica}, 55 (1987), pp.~703--708.
+\bibitem{parkinson80}{\sc M.~Parkinson}, The extreme value method for estimating the variance of the rate of return, {\em J.\ Business}, 53 (1980), pp.~61--65.
+\bibitem{politis92}{\sc D.~N.~Politis \& J.~P.~Romano}, A circular block-resampling procedure for stationary data, in {\em Exploring the Limits of Bootstrap}, Wiley, 1992, pp.~263--270.
+\bibitem{rockafellar00}{\sc R.~T.~Rockafellar \& S.~Uryasev}, Optimization of conditional value-at-risk, {\em J.\ Risk}, 2 (2000), pp.~21--41.
+\bibitem{theil61}{\sc H.~Theil \& A.~S.~Goldberger}, On pure and mixed statistical estimation in economics, {\em Int.\ Econ.\ Rev.}, 2 (1961), pp.~65--78.
+\bibitem{zou05}{\sc H.~Zou \& T.~Hastie}, Regularization and variable selection via the elastic net, {\em J.\ R.\ Stat.\ Soc.\ B}, 67 (2005), pp.~301--320.
+\end{thebibliography}
+}
+
+\end{document}

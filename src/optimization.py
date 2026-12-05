@@ -140,9 +140,12 @@ def frontier_variance(target: float | np.ndarray, consts: FrontierConstants):
 def tangency_closed_form(mu: pd.Series, Sigma: pd.DataFrame, rf: float) -> pd.Series:
     """Maximum-Sharpe (tangency) portfolio: w ∝ Σ⁻¹(μ − r_f 1), scaled so 1ᵀw = 1.
 
+    Here μ are *total* returns. With excess returns (as in the rest of the project,
+    A5.1 item 1) pass ``rf=0``: w ∝ Σ⁻¹μ, defined when 1ᵀΣ⁻¹μ > 0.
+
     Parameters
     ----------
-    mu : expected returns (n).
+    mu : expected total returns (n); excess returns with ``rf=0``.
     Sigma : covariance (n x n), positive definite.
     rf : risk-free rate, same period as μ.
 
@@ -253,10 +256,14 @@ class MVResult:
         ∇f(w) + ν·1 − λ + η + Sᵀ(ρ_up − ρ_low) = 0,
     with f(w) = (γ/2)wᵀΣw − μᵀw, λ ≥ 0 for w ≥ 0, η ≥ 0 for w ≤ w_max, and
     ρ_up, ρ_low ≥ 0 for the sector bounds S w ≤ u and S w ≥ l.
-    Economic meaning: stationarity reads μᵢ − γ(Σw)ᵢ = ν − λᵢ + ηᵢ (+ sector terms).
-    So every asset held strictly between its bounds has the same marginal utility ν;
-    an asset held at zero has marginal utility ν − λᵢ ≤ ν (not worth buying), and
-    one at the cap has ν + ηᵢ ≥ ν (would be bought more if the cap allowed).
+    Economic meaning: with k(i) the sector of stock i (each stock is in exactly one
+    sector, so (Sᵀρ)ᵢ = ρ_{k(i)}), stationarity reads
+        μᵢ − γ(Σw)ᵢ = ν − λᵢ + ηᵢ + ρ_up,k(i) − ρ_low,k(i).
+    The project imposes upper sector bounds only (ρ_low = 0), so ρ_k = ρ_up,k ≥ 0 is the
+    shadow price of sector k's cap, zero unless it binds. Every stock held strictly
+    between its bounds has marginal utility ν + ρ_k: equal *within* a sector, higher in
+    a sector whose cap binds. A stock at zero has ν + ρ_k − λᵢ (not worth buying); one
+    at the stock cap has ν + ρ_k + ηᵢ (would be bought more if the cap allowed).
     """
 
     weights: pd.Series
